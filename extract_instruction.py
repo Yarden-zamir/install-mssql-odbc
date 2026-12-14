@@ -1,22 +1,34 @@
-"""
-A script that scrapes the instructions from the microsoft odbc driver for linux readme file.
-"""
+"""Select the requested driver and distribution from Microsoft's installation guide."""
 from os import getenv
+from urllib.error import URLError
+from urllib.request import urlopen
 
-from requests import get
+DEFAULT_DOCS = (
+    "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/"
+    "86e1a2947e78b11a958a1719a5ba7dae25416bcb/docs/connect/odbc/linux-mac/"
+    "installing-the-microsoft-odbc-driver-for-sql-server.md"
+)
 
-remove_exits = getenv('REMOVE_EXITS', "True")
-docs_url = getenv('DOCS_URL')
-distro = getenv("DISTRO", "Ubuntu")
-ODBC_version = getenv("ODBC_VERSION", "18")
 
-ODBC_section = get(docs_url, timeout=10).text.split(f"Microsoft ODBC {ODBC_version}")[1].split(
-    "---")[0]
-platforms = ODBC_section.split("### [")[1:]
-per_platform_instructions = {}
-for platform in platforms:
-    name = platform.split("]")[0]
-    code = platform.split("```bash")[1].split("```")[0]
-    per_platform_instructions[name] = code.replace("exit\n", "") if remove_exits else code
+def main():
+    """Print one complete script or exit before Bash receives any commands."""
+    distro = getenv("DISTRO", "Ubuntu")
+    version = getenv("ODBC_VERSION", "18")
+    try:
+        with urlopen(getenv("DOCS_URL") or DEFAULT_DOCS, timeout=15) as response:
+            document = response.read().decode()
+    except URLError as error:
+        raise SystemExit(f"Cannot download ODBC instructions: {error}") from error
 
-print(per_platform_instructions[distro])
+    section = document.partition(f"Microsoft ODBC {version}\n")[2].partition("\n## ")[0]
+    platform = section.partition(f"### [{distro}]")[2].partition("\n### ")[0]
+    script, end, _ = platform.partition("```bash\n")[2].partition("```")
+    if not end or not script.strip():
+        raise SystemExit(f"No Bash instructions for Microsoft ODBC {version} on {distro}")
+    if getenv("REMOVE_EXITS", "true").lower() == "true":
+        script = "\n".join(line for line in script.splitlines() if line.strip() != "exit")
+    print(script)
+
+
+if __name__ == "__main__":
+    main()
