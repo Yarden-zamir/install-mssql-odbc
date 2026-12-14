@@ -8,11 +8,11 @@ inputs:
     description: 'ODBC version to install (18 or 17 validated)'
     default: "18"
   DISTRO:
-    description: 'Distribution (from DOCS_URL)'
+    description: 'Linux distribution, for example Ubuntu or Debian'
     default: Ubuntu
   DOCS_URL:
-    description: 'URL to the docs page to scrape instructions from'
-    default: "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/live/docs/connect/odbc/linux-mac/installing-the-microsoft-odbc-driver-for-sql-server.md"
+    description: 'Optional trusted installation document. Overrides the default installer.'
+    default: ""
   REMOVE_EXITS:
     default: 'true'
     description: 'Remove exit statements from the script (they break the workflow)'
@@ -21,9 +21,11 @@ runs:
   using: composite
   steps:
     - run: |
-        sudo dpkg --configure -a && true
-        pip install requests
-        python ${{ github.action_path }}/extract_instruction.py | bash
+        if [[ "$DISTRO" == Ubuntu && "$ODBC_VERSION" == 18 && -z "$DOCS_URL" ]]; then
+          bash "$GITHUB_ACTION_PATH/install-ubuntu.sh"
+        else
+          python3 "$GITHUB_ACTION_PATH/extract_instruction.py" | bash -eo pipefail
+        fi
       env:
         DISTRO: ${{ inputs.DISTRO }}
         DOCS_URL: ${{ inputs.DOCS_URL }}
